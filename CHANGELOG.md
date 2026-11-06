@@ -8,6 +8,17 @@ matching add-on bump in
 [home-assistant-apps](https://github.com/steiner-dominik/home-assistant-apps) —
 publish the release here first.
 
+## 26.11.01
+
+### Changed
+
+- **Base image updated to Alpine 3.24** (from 3.22), which brings ffmpeg 8.1
+  and the current security fixes for every system package in the image. The
+  timelapse rendering pipeline was verified unchanged on the new ffmpeg.
+- Dependabot now waits a few days before proposing a fresh release
+  (cooldown) and groups base-image updates; security updates still arrive
+  immediately.
+
 ## 26.09.07
 
 ### Fixed
