@@ -2,11 +2,23 @@
 
 All notable changes to this project are documented here.
 
-Versions are `YY.MM.NN`: the year, the month, and a sequence within that month.
+Versions are CalVer `YYYY.M.N` (like Home Assistant): the year, the month and a
+counter within that month, e.g. `2026.12.0`. Releases up to `26.11.01` used `YY.MM.NN`.
 The Home Assistant add-on pins the exact version, so every release here needs a
 matching add-on bump in
 [home-assistant-apps](https://github.com/steiner-dominik/home-assistant-apps) —
 publish the release here first.
+
+## Unreleased
+
+### Changed
+
+- **Versioning switches to CalVer `YYYY.M.N`** (e.g. `2026.12.0`); releases are cut
+  with **Actions → Release → Run workflow**. The release notes still come from this
+  changelog (the section for the version, or *Unreleased*).
+- CI: govulncheck, a build of every release platform on each PR, the shared gitleaks
+  and Conventional-Commit PR-title checks, Dependabot patch/minor auto-merge after green
+  CI, OpenSSF Scorecard, monthly GHCR cleanup (dry run). `:edge` is now published by CI.
 
 ## 26.11.01
 

@@ -1,44 +1,43 @@
+# Dependabot: weekly, minor/patch grouped, majors separate, cooldown so brand-new
+# releases wait a few days. Security updates bypass schedule and cooldown.
+# Patch/minor updates merge automatically once CI is green (PR workflow);
+# majors and language runtime images (python/node/golang) wait for review.
 version: 2
 updates:
-  # Go module dependencies. The project uses only the standard library today,
-  # so this mainly keeps the toolchain directive current.
   - package-ecosystem: gomod
     directory: /
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 5
     cooldown:
       default-days: 5
-    commit-message:
-      prefix: "deps"
-
-  # Pinned action versions in the workflows.
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
-    cooldown:
-      default-days: 5
-    commit-message:
-      prefix: "ci"
+      semver-major-days: 14
     groups:
-      actions:
-        patterns: ["*"]
+      go-minor-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: deps
 
-  # Base images in the Dockerfile.
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 5
     cooldown:
       default-days: 5
+    # Not grouped: a runtime image bump must stay its own PR (no auto-merge).
     commit-message:
-      prefix: "docker"
+      prefix: docker
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 5
     groups:
-      docker:
+      github-actions:
         patterns: ["*"]
+    commit-message:
+      prefix: ci
