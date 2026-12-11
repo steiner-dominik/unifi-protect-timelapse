@@ -46,7 +46,7 @@ jobs:
       id-token: write
       attestations: write
     with:
-      version: ${ needs.version.outputs.version }
+      version: ${{ needs.version.outputs.version }}
       # armv7 so the image also runs on older single-board hardware.
       platforms: linux/amd64,linux/arm64,linux/arm/v7
 
