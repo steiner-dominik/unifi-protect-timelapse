@@ -7,3 +7,6 @@ compose.yaml
 .env
 .env.*
 !.env.example
+
+secrets
+.claude

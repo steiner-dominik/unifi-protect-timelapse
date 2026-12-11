@@ -1,4 +1,17 @@
-# unifi-protect-timelapse
+# 🎞️ UniFi Protect Timelapse
+
+[![CI](https://github.com/steiner-dominik/unifi-protect-timelapse/actions/workflows/ci.yml/badge.svg)](https://github.com/steiner-dominik/unifi-protect-timelapse/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/steiner-dominik/unifi-protect-timelapse)](https://github.com/steiner-dominik/unifi-protect-timelapse/releases)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/steiner-dominik/unifi-protect-timelapse/badge)](https://scorecard.dev/viewer/?uri=github.com/steiner-dominik/unifi-protect-timelapse)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Container](https://img.shields.io/badge/ghcr.io-container-blue)](https://github.com/steiner-dominik/unifi-protect-timelapse/pkgs/container/unifi-protect-timelapse)
+
+[![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-%E2%9D%A4-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/steiner-dominik)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-donate-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/dominik_steiner)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/dominik.st)
+
+**Timelapse capture for UniFi Protect cameras, with local buffering, archive sync and
+video rendering.**
 
 Captures still images from a UniFi Protect camera on a schedule, buffers them on
 local disk, and moves them to an archive (typically an NFS share) when that
@@ -10,6 +23,10 @@ cron jobs and a pair of shell scripts. The buffering behaviour is the reason the
 design looks the way it does: **if the archive is unavailable, images accumulate
 locally and are transferred once it comes back** — a NAS rebooting for an hour
 costs you nothing.
+
+---
+
+## ✨ Features
 
 - Two snapshot sources — the camera's anonymous endpoint and the UniFi Protect
   integration API — with automatic fallback between them
@@ -23,30 +40,7 @@ costs you nothing.
 - Health check, Prometheus metrics, Home Assistant entities and a failure webhook
 - Zero external Go dependencies
 
----
-
-## Quick start
-
-```bash
-curl -LO https://github.com/steiner-dominik/unifi-protect-timelapse/releases/latest/download/compose.yaml
-curl -L -o .env https://github.com/steiner-dominik/unifi-protect-timelapse/releases/latest/download/env.example
-$EDITOR .env
-docker compose up -d
-```
-
-Then open `http://<host>:8099`.
-
-One thing must exist on the NAS share before the first run:
-
-```bash
-touch /path/to/the/share/.nas
-```
-
-That sentinel is not optional. See [The sentinel file](#the-sentinel-file).
-
----
-
-## How it works
+## 🔍 How it works
 
 Two containers, because capturing must never depend on the NAS:
 
@@ -97,100 +91,26 @@ file lives on the NAS, so it is only visible when the share is really mounted.
 `SYNC_INTERVAL` adds a sweep on a fixed cadence, and the nightly sweep always
 runs as the catch-up path for anything buffered during an outage.
 
----
-
-## Getting a frame from the camera
-
-### Anonymous snapshot (`snapshot`)
-
-The camera's own endpoint, the method the Pi used. Requires *Anonymous Snapshot*
-to be enabled for the camera in UniFi Protect.
+## 🚀 Quick start (Docker)
 
 ```bash
-CAMERA_SOURCE=snapshot
-CAMERA_SNAPSHOT_URL=http://camera.example.lan/snap.jpeg
+curl -LO https://github.com/steiner-dominik/unifi-protect-timelapse/releases/latest/download/compose.yaml
+curl -L -o .env https://github.com/steiner-dominik/unifi-protect-timelapse/releases/latest/download/env.example
+$EDITOR .env
+docker compose up -d
 ```
 
-### Protect integration API (`protect`)
+Then open `http://<host>:8099`.
 
-Goes through the UniFi OS console with an API key, and can return a
-higher-resolution frame. Create the key under **Settings → Control Plane →
-Integrations**.
+One thing must exist on the NAS share before the first run:
 
 ```bash
-CAMERA_SOURCE=protect
-PROTECT_HOST=https://unifi.example.lan
-PROTECT_API_KEY=...
-PROTECT_CAMERA_ID=...
+touch /path/to/the/share/.nas
 ```
 
-To find the camera ID:
+That sentinel is not optional. See [The sentinel file](#the-sentinel-file).
 
-```bash
-docker compose run --rm timelapse cameras
-```
-
-### Fallback
-
-`CAMERA_FALLBACK_SOURCE` names a second source to try whenever the primary
-fails, so you can prefer the Protect API and fall back to the camera directly:
-
-```bash
-CAMERA_SOURCE=protect
-CAMERA_FALLBACK_SOURCE=snapshot
-```
-
-The primary is retried on **every** capture, so recovery is automatic and needs
-no cooldown. The status page and the `timelapse_camera_fallback_active` metric
-show which source is actually serving frames, so a silent degradation to the
-lesser source is visible rather than invisible.
-
----
-
-## Catching silent failures
-
-The setup this replaces failed silently for weeks: the camera's IP address
-changed, captures stopped, and nothing said so. Four checks now cover that class
-of problem, and each one feeds the health check, the metrics and the UI.
-
-| Check | What it catches |
-| --- | --- |
-| Capture freshness | Captures have stopped inside the active window |
-| Camera probe | The camera does not answer at all |
-| Frozen frames | The camera answers, with the same bytes, forever |
-| Archive freshness | Images are being captured but not landing in the archive |
-| Gap detection | Stretches of a past day where images are missing |
-| Archive reachability | The archive path is missing, unreadable or empty |
-
-Frozen-frame detection compares each frame with its predecessor;
-`FROZEN_FRAME_THRESHOLD` identical frames in a row is treated as a dead camera.
-
-Archive freshness needs a limit that matches how the archive is actually
-written, so `ARCHIVE_MAX_AGE` defaults by role: three capture intervals when
-this instance writes the images, and **26 hours when it only watches**. A
-watchdog cannot know how often something else fills the archive, and a nightly
-bulk transfer — which is how the setup this replaces worked — leaves it hours
-old all day. Tighten it only if images really do land continuously.
-Gap detection derives gaps from the spacing of the frames that are actually
-there, rather than from an expected schedule, because the interval and the
-window have changed over the years and a historical day should not be judged
-against today's settings.
-
----
-
-## Watchdog mode
-
-Set `CAPTURE_ENABLED=false` and the service captures nothing. With
-`MONITOR_ENABLED` (which defaults on exactly there) it instead probes the camera
-and watches how fresh the archive is — a health dashboard that cannot disturb
-the real capturer. The live view falls back to the newest archived image, so
-there is still something to look at.
-
-This is what the Home Assistant add-on runs.
-
----
-
-## Home Assistant
+## 🏠 Home Assistant app
 
 The same image runs as an add-on from
 [home-assistant-apps](https://github.com/steiner-dominik/home-assistant-apps),
@@ -217,9 +137,7 @@ Core API — no MQTT broker, no template sensors:
 
 `HA_ENTITY_PREFIX` renames them; `HA_PUBLISH_ENABLED=false` switches them off.
 
----
-
-## Configuration
+## ⚙️ Configuration
 
 Everything is read from the environment; there are no config files and no
 compiled-in defaults that reference a particular deployment. Invalid values are
@@ -318,9 +236,92 @@ to fix rather than five.
 | `VIDEO_MAX_FRAMES` | `5000` | Refuse renders larger than this. |
 | `VIDEO_TIMEOUT` | `10m` | Per-render limit. |
 
----
+## 📷 Getting a frame from the camera
 
-## Web interface
+### Anonymous snapshot (`snapshot`)
+
+The camera's own endpoint, the method the Pi used. Requires *Anonymous Snapshot*
+to be enabled for the camera in UniFi Protect.
+
+```bash
+CAMERA_SOURCE=snapshot
+CAMERA_SNAPSHOT_URL=http://camera.example.lan/snap.jpeg
+```
+
+### Protect integration API (`protect`)
+
+Goes through the UniFi OS console with an API key, and can return a
+higher-resolution frame. Create the key under **Settings → Control Plane →
+Integrations**.
+
+```bash
+CAMERA_SOURCE=protect
+PROTECT_HOST=https://unifi.example.lan
+PROTECT_API_KEY=...
+PROTECT_CAMERA_ID=...
+```
+
+To find the camera ID:
+
+```bash
+docker compose run --rm timelapse cameras
+```
+
+### Fallback
+
+`CAMERA_FALLBACK_SOURCE` names a second source to try whenever the primary
+fails, so you can prefer the Protect API and fall back to the camera directly:
+
+```bash
+CAMERA_SOURCE=protect
+CAMERA_FALLBACK_SOURCE=snapshot
+```
+
+The primary is retried on **every** capture, so recovery is automatic and needs
+no cooldown. The status page and the `timelapse_camera_fallback_active` metric
+show which source is actually serving frames, so a silent degradation to the
+lesser source is visible rather than invisible.
+
+## 🚨 Catching silent failures
+
+The setup this replaces failed silently for weeks: the camera's IP address
+changed, captures stopped, and nothing said so. Four checks now cover that class
+of problem, and each one feeds the health check, the metrics and the UI.
+
+| Check | What it catches |
+| --- | --- |
+| Capture freshness | Captures have stopped inside the active window |
+| Camera probe | The camera does not answer at all |
+| Frozen frames | The camera answers, with the same bytes, forever |
+| Archive freshness | Images are being captured but not landing in the archive |
+| Gap detection | Stretches of a past day where images are missing |
+| Archive reachability | The archive path is missing, unreadable or empty |
+
+Frozen-frame detection compares each frame with its predecessor;
+`FROZEN_FRAME_THRESHOLD` identical frames in a row is treated as a dead camera.
+
+Archive freshness needs a limit that matches how the archive is actually
+written, so `ARCHIVE_MAX_AGE` defaults by role: three capture intervals when
+this instance writes the images, and **26 hours when it only watches**. A
+watchdog cannot know how often something else fills the archive, and a nightly
+bulk transfer — which is how the setup this replaces worked — leaves it hours
+old all day. Tighten it only if images really do land continuously.
+Gap detection derives gaps from the spacing of the frames that are actually
+there, rather than from an expected schedule, because the interval and the
+window have changed over the years and a historical day should not be judged
+against today's settings.
+
+## 🐕 Watchdog mode
+
+Set `CAPTURE_ENABLED=false` and the service captures nothing. With
+`MONITOR_ENABLED` (which defaults on exactly there) it instead probes the camera
+and watches how fresh the archive is — a health dashboard that cannot disturb
+the real capturer. The live view falls back to the newest archived image, so
+there is still something to look at.
+
+This is what the Home Assistant add-on runs.
+
+## 🖥️ Web interface
 
 Three tabs:
 
@@ -363,9 +364,7 @@ the values, and either drop it in that directory and rebuild, or mount a
 directory with the files and point `WEB_I18N_DIR` at it — no rebuild needed. A
 test asserts every language defines exactly the same keys.
 
----
-
-## Monitoring
+## 📈 Monitoring
 
 ### Health check
 
@@ -402,9 +401,7 @@ ever logs.
 camera, a failed sync, or an archive still unavailable at the nightly sweep.
 Repeats of the same kind are suppressed for an hour.
 
----
-
-## When the camera is unreachable from the container
+## 🧯 When the camera is unreachable from the container
 
 ```bash
 docker compose exec timelapse timelapse diagnose
@@ -428,7 +425,7 @@ range in `/etc/docker/daemon.json` and restart the daemon:
 { "default-address-pools": [ { "base": "10.201.0.0/16", "size": 24 } ] }
 ```
 
-## Commands
+## ⌨️ Commands
 
 ```bash
 docker compose run --rm timelapse diagnose       # why is the camera unreachable?
@@ -439,9 +436,7 @@ docker compose run --rm timelapse healthcheck    # exit non-zero if unhealthy
 docker compose run --rm timelapse version
 ```
 
----
-
-## Migrating from the Raspberry Pi
+## 🍓 Migrating from the Raspberry Pi
 
 1. Set `FILENAME_PREFIX` to whatever the Pi used, so the archive stays uniform.
 2. Point the share at a **staging directory** and run both for a day. Compare
@@ -457,38 +452,20 @@ Worth knowing about the scripts this replaces: `timelapse.sh` wrote to
 `/media/usb0/timelapse/` while `move_to_nas.sh` read from `/media/usb/timelapse/`
 — check both paths before wiping the drive.
 
----
+## 🏷️ Versioning & releases
 
-## Releases
+Releases use **calendar versioning** `YYYY.M.N`, e.g. `2026.12.0`: year, month and a
+counter within the month. **Actions → Release → Run workflow** cuts the next version
+from `main` (publishing a release in the GitHub UI works too); the tests run against the
+tag, then the multi-arch image is pushed to GHCR as `<version>`, `<year>.<month>` and
+`latest`, with SBOM and build provenance (see [release.yml](.github/workflows/release.yml)).
+The release notes carry this version's [CHANGELOG](CHANGELOG.md) section plus a
+matching `compose.yaml` and `env.example`; images are built for `linux/amd64`,
+`linux/arm64` and `linux/arm/v7`. Pushes to `main` publish `:edge`. The Home Assistant
+add-on pins the exact version, so publish the release here before bumping it there.
+Releases up to `26.11.01` used `YY.MM.NN`. Changes are listed in the [changelog](CHANGELOG.md) and the GitHub release notes.
 
-Versions are `YY.MM.NN`: the year, the month, and a sequence within that month.
-Tagging `v26.09.01` publishes `ghcr.io/steiner-dominik/unifi-protect-timelapse`
-as `26.09.01` and `latest` for `linux/amd64`, `linux/arm64` and `linux/arm/v7`,
-with build provenance, and creates a GitHub release carrying that version's
-[CHANGELOG](CHANGELOG.md) section plus a matching `compose.yaml` and
-`env.example`. Pushes to `main` publish `:edge`.
-
-The Home Assistant add-on pins the exact version, so every release here needs a
-matching add-on bump — publish this release first.
-
----
-
-## Development
-
-```bash
-go test ./...              # run the tests
-go run ./cmd/timelapse     # run locally (reads the same environment variables)
-go run ./tools/genicons    # regenerate the PWA icons
-```
-
-The icons are generated from code rather than committed as opaque binaries; CI
-verifies they still match their generator. Local builds report version `dev`,
-which deliberately disables long-lived asset caching so edited CSS and
-JavaScript take effect on reload.
-
----
-
-## Security notes
+## 🔒 Security
 
 - `compose.yaml` runs both services as user `1000:1000` with all capabilities
   dropped and `no-new-privileges`. Neither container needs any elevated
@@ -514,9 +491,32 @@ JavaScript take effect on reload.
 Found a security problem? Please open an issue, or contact me via
 [dominik.st/einer](https://dominik.st/einer).
 
----
+## 🛠️ Development
 
-## Disclaimer
+```bash
+go test ./...              # run the tests
+go run ./cmd/timelapse     # run locally (reads the same environment variables)
+go run ./tools/genicons    # regenerate the PWA icons
+```
+
+The icons are generated from code rather than committed as opaque binaries; CI
+verifies they still match their generator. Local builds report version `dev`,
+which deliberately disables long-lived asset caching so edited CSS and
+JavaScript take effect on reload.
+
+## ❤️ Support the project
+
+If UniFi Protect Timelapse is useful to you, you can support its development:
+
+- [GitHub Sponsors](https://github.com/sponsors/steiner-dominik)
+- [Ko-fi](https://ko-fi.com/dominik_steiner)
+- [Buy Me a Coffee](https://buymeacoffee.com/dominik.st)
+
+## 📄 License
+
+[MIT](LICENSE) — a project by [dominik.st/einer](https://dominik.st/einer).
+
+## ⚖️ Disclaimer
 
 This is an independent community project. It is **not affiliated with, endorsed
 by, or sponsored by** Ubiquiti Inc., Raspberry Pi Ltd., Docker Inc., GitHub Inc.,
@@ -526,7 +526,3 @@ other trademarks are the property of their respective owners. Names are used
 only to describe interoperability.
 
 Provided as is, without warranty of any kind. Use at your own risk.
-
-## License
-
-[MIT](LICENSE) — a project by [dominik.st/einer](https://dominik.st/einer).
